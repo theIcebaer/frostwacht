@@ -114,6 +114,7 @@ function openMenu() {
     <div class="sectionTitle">Deine Partien</div>
     <div id="runs"></div>
     <div id="saveInfo"></div>
+    <div class="row" id="release"></div>
   </section>`;
   c = $("#home canvas").getContext("2d");
   icon("peak");
@@ -180,6 +181,39 @@ function openMenu() {
     ? "Speichern nur für diese Sitzung möglich."
     : "Automatisch in diesem Browser gespeichert.";
   modal.showModal();
+  showRelease();
+}
+function showRelease() {
+  const current = document.querySelector(
+    'meta[name="frostwacht-version"]',
+  )?.content;
+  if (!current || location.protocol === "file:") return;
+  const panel = $("#release");
+  const button = document.createElement("button");
+  panel.append("Version " + current, button);
+  async function check(manual) {
+    button.disabled = true;
+    button.textContent = manual ? "Suche …" : "Updates prüfen";
+    try {
+      const response = await fetch("./version.json?t=" + Date.now(), {
+        cache: "no-store",
+        signal: AbortSignal.timeout(6000),
+      });
+      if (!response.ok) throw Error();
+      const { version } = await response.json();
+      if (version !== current && /^[a-f0-9]{7}$/.test(version)) {
+        button.textContent = "Neue Version laden";
+        button.className = "green";
+        button.onclick = () => location.replace("./spielen.html?v=" + version);
+      } else if (manual) button.textContent = "Version aktuell";
+    } catch {
+      button.textContent = "Offline · erneut prüfen";
+    } finally {
+      button.disabled = false;
+    }
+  }
+  button.onclick = () => check(true);
+  check(false);
 }
 window.addEventListener("pagehide", saveRun);
 document.addEventListener("visibilitychange", () => {

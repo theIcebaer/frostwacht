@@ -24,7 +24,8 @@ mkdirSync(dist, { recursive: true });
 const app = html
   .replace(
     "<title>",
-    `<link rel="manifest" href="./manifest.webmanifest">
+    `<meta name="frostwacht-version" content="BUILD_ID">
+<link rel="manifest" href="./manifest.webmanifest">
 <link rel="apple-touch-icon" href="./icon-192.png">
 <meta name="theme-color" content="#101b36">
 <title>`,
@@ -33,18 +34,24 @@ const app = html
     "</html>",
     `<script>
 if("serviceWorker" in navigator && location.protocol!=="file:"){
-  navigator.serviceWorker.register("./sw.js").catch(()=>console.warn("Offline-Cache nicht verfügbar"));
+  navigator.serviceWorker.register("./sw.js",{updateViaCache:"none"}).catch(()=>console.warn("Offline-Cache nicht verfügbar"));
 }
 </script></html>`,
   );
-writeFileSync(new URL("index.html", dist), app);
+
 const digest = createHash("sha256").update(app).update(read("sw.js"));
 for (const name of ["manifest.webmanifest", "icon-192.png", "icon-512.png"]) {
   const source = new URL(name, import.meta.url);
   digest.update(readFileSync(source));
   copyFileSync(source, new URL(name, dist));
 }
+const version =
+  process.env.GITHUB_SHA?.slice(0, 7) || digest.digest("hex").slice(0, 7);
+for (const name of ["index.html", "spielen.html"]) {
+  writeFileSync(new URL(name, dist), app.replace("BUILD_ID", version));
+}
+writeFileSync(new URL("version.json", dist), JSON.stringify({ version }));
 writeFileSync(
   new URL("sw.js", dist),
-  read("sw.js").replace("BUILD_ID", digest.digest("hex").slice(0, 16)),
+  read("sw.js").replace("BUILD_ID", version),
 );
