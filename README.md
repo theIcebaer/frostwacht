@@ -1,0 +1,25 @@
+# Frostwacht
+
+**[Frostwacht spielen](https://theicebaer.github.io/frostwacht/)**
+
+Baue Türme direkt auf dem Weg, leite Gegner über vier Fahnen und verteidige die Burg in 15 Wellen. Im Endlosmodus geht es danach weiter. Über einen Seed kannst du dieselbe Karte erneut spielen. Spielstände bleiben in deinem Browser.
+
+## Entwicklung
+
+Nach dem Build öffnest du `Frostwacht.html` für die Einzeldatei ohne Server. Zum Entwickeln dient `index.html`. Mit `node bundle.mjs` entstehen die Einzeldatei und die installierbare Webversion in `dist/`. Es werden keine npm-Pakete benötigt.
+
+## Webversion
+
+GitHub Actions baut bei jedem Push auf `main` die Webversion und veröffentlicht ausschließlich `dist/` auf GitHub Pages.
+
+Zum lokalen Testen im Projektordner `python3 -m http.server 8080 --bind 127.0.0.1 --directory dist` ausführen und [Frostwacht](http://127.0.0.1:8080/) öffnen. Für statisches Hosting den Inhalt von `dist/` unter einer festen HTTPS-Adresse veröffentlichen. Die Webversion funktioniert auch unter einem Unterpfad. Nach dem ersten vollständigen Laden legt der Service Worker die Dateien offline ab. Über das Browsermenü lässt sich das Spiel auf unterstützten Geräten installieren. Die Einzeldatei benötigt keinen Service Worker.
+
+## Profile und Sicherungen
+
+Spielstände, Rekord und Profile liegen in IndexedDB. Browser und Website-Adresse bestimmen den Speicherort. Alle Personen mit Zugriff auf dasselbe Browserprofil können alle Spielprofile öffnen. Es gibt keine Anmeldung oder Synchronisierung. Statistiken werden aus den Partien berechnet. Die Spielstände werden bei Aktionen und während einer Welle etwa jede Sekunde gespeichert.
+
+Beim ersten Öffnen übernimmt die neue Version alte lokale Spielstände und den Rekord in „Spieler 1“, sofern der Browser sie am gleichen Speicherort bereitstellt. Die alten Einträge bleiben als Sicherung erhalten.
+
+Für den Wechsel von der alten Datei zur gehosteten Version zuerst die aktualisierte Datei am bisherigen Ort mit dem bisherigen Browser öffnen. Unter „Profile & Backups“ das gewünschte Profil auswählen, erneut „Profile & Backups“ öffnen und „Profil exportieren“ wählen. Die JSON-Datei in der Webversion unter „Profile & Backups“ importieren. Ein Import legt eine neue Kopie an. Bei mehreren Profilen den Vorgang für jedes Profil wiederholen.
+
+Browserdaten können gelöscht werden oder in privaten Sitzungen nach dem Schließen verloren gehen. Backups außerhalb des Browsers aufbewahren. Die Dateien enthalten den Profilnamen, Einstellungen, Rekord und alle Spielstände des ausgewählten Profils.

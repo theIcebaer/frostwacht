@@ -1,0 +1,495 @@
+<!doctype html>
+<html lang="de">
+  <meta charset="utf-8" />
+  <meta
+    name="viewport"
+    content="width=device-width,initial-scale=1,user-scalable=no"
+  />
+  <title>Frostwacht – Tower Defense</title>
+  <style>
+    @font-face {
+      font-family: Jersey;
+      src: url(jersey-10-latin-400-normal.woff2);
+    }
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      touch-action: manipulation;
+    }
+    body {
+      margin: 0;
+      background: #101b36;
+      color: #fff4d8;
+      overflow: hidden;
+      font:
+        14px Jersey,
+        monospace;
+    }
+    canvas {
+      image-rendering: pixelated;
+      display: block;
+    }
+    #world {
+      position: absolute;
+      width: 100%;
+      height: 100%;
+    }
+    main {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: 720px;
+      height: 432px;
+      transform: translate(-50%, -50%) scale(var(--s, 1));
+      pointer-events: none;
+    }
+    header,
+    footer,
+    .row,
+    button,
+    .stat {
+      display: flex;
+      align-items: center;
+    }
+    header,
+    footer {
+      position: absolute;
+      left: 24px;
+      right: 24px;
+      justify-content: space-between;
+    }
+    header {
+      top: 13px;
+    }
+    footer {
+      bottom: 14px;
+      left: 37px;
+      right: 37px;
+    }
+    .panel,
+    button {
+      background: linear-gradient(#293d5d, #15233f);
+      border: 1px solid #091429;
+      box-shadow:
+        inset 0 0 0 1px #728eab,
+        inset 0 0 0 2px #314765,
+        0 2px #081529,
+        0 0 0 1px #081529;
+      border-radius: 3px;
+      color: #f6fbff;
+      text-shadow: 0 1px 1px #061129;
+    }
+    button {
+      pointer-events: auto;
+      font: inherit;
+      cursor: pointer;
+      justify-content: center;
+      padding: 0;
+      position: relative;
+    }
+    button:hover,
+    button.sel {
+      box-shadow:
+        inset 0 0 0 1px #ffe699,
+        inset 0 0 0 2px #b27735,
+        0 2px #081529,
+        0 0 0 1px #081529;
+      background: linear-gradient(#46536a, #28344d);
+    }
+    button:active {
+      translate: 0 1px;
+    }
+    button:disabled {
+      filter: saturate(0.3);
+      cursor: default;
+    }
+    .row {
+      gap: 6px;
+    }
+    .logo {
+      font-size: 29px;
+      letter-spacing: 1px;
+      color: #f2fcff;
+      text-shadow:
+        0 2px #528ec1,
+        0 4px #071934,
+        -2px 0 #071934,
+        2px 0 #071934,
+        0 -2px #071934;
+    }
+    .stat {
+      gap: 6px;
+      height: 32px;
+      padding: 0 13px;
+      font-size: 19px;
+    }
+    .stat + .stat {
+      border-left: 1px solid #506585;
+    }
+    .gold {
+      color: #ffda69;
+    }
+    header button {
+      width: 30px;
+      height: 30px;
+      font-size: 17px;
+    }
+    .card {
+      width: 115px;
+      height: 48px;
+      justify-content: start;
+      padding-left: 4px;
+      gap: 4px;
+      text-align: left;
+      font-size: 15px;
+    }
+    .cost {
+      display: flex;
+      align-items: center;
+      gap: 3px;
+      font-size: 14px;
+      margin-top: 2px;
+    }
+    kbd {
+      position: absolute;
+      right: 4px;
+      bottom: 4px;
+      font: 10px Jersey;
+      color: #aac0db;
+      border: 1px solid #4f6885;
+      background: #16253f;
+      width: 11px;
+      text-align: center;
+      border-radius: 2px;
+    }
+    .green {
+      background: linear-gradient(#559843, #307036);
+      box-shadow:
+        inset 0 0 0 1px #c5eb78,
+        inset 0 0 0 2px #679f43,
+        0 2px #081529,
+        0 0 0 1px #081529;
+    }
+    .green:hover {
+      background: #559843;
+    }
+    #go {
+      width: 155px;
+      height: 48px;
+      font-size: 19px;
+      gap: 8px;
+    }
+    #buildHint,
+    #tip,
+    #toast,
+    #inspect {
+      position: absolute;
+      bottom: 70px;
+      left: 50%;
+      transform: translateX(-50%);
+      white-space: nowrap;
+      padding: 6px 12px;
+      display: none;
+    }
+    #inspect {
+      gap: 10px;
+      align-items: center;
+      padding: 6px 8px;
+    }
+    #inspect button,
+    dialog button {
+      padding: 5px 10px;
+    }
+    #seedButton {
+      position: absolute;
+      right: 9px;
+      top: 249px;
+      width: 87px;
+      flex-direction: column;
+      gap: 3px;
+      padding: 6px 0;
+      font-size: 13px;
+    }
+    #mapCode,
+    .seedText,
+    #seedInput {
+      font: bold 13px monospace;
+      color: #ffda69;
+      user-select: text;
+      -webkit-user-select: text;
+    }
+    #seedInput {
+      display: block;
+      width: 100%;
+      background: #101b36;
+      margin-top: 4px;
+      padding: 7px;
+      border: 1px solid #728eab;
+      font-size: 17px;
+      letter-spacing: 2px;
+    }
+    #routeStats {
+      position: absolute;
+      left: 9px;
+      top: 249px;
+      width: 87px;
+      padding: 6px 2px;
+      text-align: center;
+      color: #b7d5f8;
+      font-size: 13px;
+    }
+    #distance {
+      font-size: 18px;
+      margin: 2px 0;
+    }
+    #projected {
+      margin-top: 5px;
+      padding-top: 4px;
+      border-top: 1px solid #536e90;
+      font-size: 15px;
+    }
+    #forecast {
+      position: absolute;
+      left: 50%;
+      transform: translateX(-50%);
+      top: 53px;
+      padding: 5px 10px;
+      display: flex;
+      gap: 10px;
+      white-space: nowrap;
+    }
+    main:has(#toast[style*="block"]) #forecast,
+    main:has(#tip[style*="block"]) #buildHint {
+      visibility: hidden;
+    }
+    #buildHint {
+      gap: 10px;
+    }
+    #toast {
+      bottom: unset;
+      top: 54px;
+      color: #ffdc81;
+    }
+    dialog {
+      transform: scale(var(--s, 1));
+      pointer-events: auto;
+      margin: auto;
+      width: 385px;
+      padding: 18px;
+      font: 15px/1.18 Jersey;
+      max-height: 405px;
+    }
+    main:has(dialog[open] #home) > :not(dialog) {
+      visibility: hidden;
+    }
+    dialog:has(#home) {
+      width: 435px;
+      padding: 14px 18px;
+      background: linear-gradient(#2c486c, #132440 55%, #111d36);
+    }
+    dialog:has(#home)::backdrop {
+      background: #08132a96;
+    }
+    #home {
+      text-align: center;
+    }
+    #home .logo {
+      justify-content: center;
+      font-size: 34px;
+    }
+    #account,
+    #backups,
+    .player {
+      justify-content: space-between;
+    }
+    #account {
+      margin: 8px 0 10px;
+    }
+    #currentPlayer,
+    .player span {
+      max-width: 145px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    #players {
+      max-height: 145px;
+      overflow: auto;
+      margin: 10px 0;
+    }
+    #players .player {
+      width: 98%;
+      margin: 4px auto;
+      padding: 8px;
+    }
+    .player small {
+      color: #b4c9e6;
+    }
+    #playerName {
+      font: 16px Jersey;
+      background: #101b36;
+      color: white;
+      border: 1px solid #728eab;
+      flex: 1;
+      padding: 5px;
+      user-select: text;
+      -webkit-user-select: text;
+    }
+    #profileError {
+      margin-top: 5px;
+    }
+    #homeRecord {
+      margin: 3px 0 11px;
+    }
+    #home button {
+      margin: 0;
+    }
+    #startActions {
+      gap: 8px;
+    }
+    #startActions button {
+      height: 35px;
+      font-size: 17px;
+      flex: 1;
+    }
+    #startActions .green {
+      flex: 1.55;
+      font-size: 20px;
+    }
+    .sectionTitle {
+      text-align: left;
+      color: #c3e1ff;
+      margin: 14px 0 5px;
+    }
+    #runs {
+      overflow-y: auto;
+      max-height: 161px;
+      touch-action: pan-y;
+      background: #08152b77;
+      border: 1px solid #435b7b;
+      border-radius: 3px;
+    }
+    #runs p {
+      padding: 8px 32px;
+      color: #bfcee5;
+    }
+    .saveRow {
+      display: flex;
+      align-items: center;
+      text-align: left;
+      gap: 6px;
+      padding: 8px;
+    }
+    .saveRow + .saveRow {
+      border-top: 1px solid #374d70;
+    }
+    .saveRow div:first-child {
+      margin-right: auto;
+    }
+    .saveRow small {
+      color: #b4c9e6;
+      font-size: 12px;
+    }
+    .saveRow button {
+      font-size: 14px;
+      padding: 6px 9px;
+    }
+    #saveInfo {
+      color: #a7bfdd;
+      margin-top: 10px;
+      font-size: 13px;
+    }
+    dialog::backdrop {
+      background: #08132aaa;
+    }
+    h2 {
+      font-size: 26px;
+      margin: 0;
+      color: #ffdb78;
+    }
+    dialog button {
+      margin: 12px auto 0;
+    }
+    p {
+      margin: 9px 0;
+    }
+    #rotate {
+      display: none;
+    }
+    @media (orientation: portrait) {
+      #rotate {
+        display: block;
+        position: absolute;
+        top: 85%;
+        text-align: center;
+        width: 100%;
+        font-size: 21px;
+      }
+    }
+  </style>
+  <canvas id="world"></canvas>
+  <main>
+    <header>
+      <div class="row logo">
+        <canvas data-art="peak" width="40" height="34"></canvas>FROSTWACHT
+      </div>
+      <div class="row panel" style="gap: 0">
+        <div class="stat">
+          <canvas data-art="heart" width="17" height="16"></canvas
+          ><span id="life"></span>
+        </div>
+        <div class="stat gold">
+          <canvas data-art="coin" width="16" height="16"></canvas
+          ><span id="gold"></span>
+        </div>
+        <div class="stat">
+          <canvas data-art="skull" width="17" height="16"></canvas
+          ><span id="wave"></span>
+        </div>
+      </div>
+      <div class="row">
+        <button id="speed" title="Tempo">1×</button
+        ><button id="sound" title="Ton">
+          <canvas width="18" height="18"></canvas></button
+        ><button id="pause" title="Pause (P)">Ⅱ</button
+        ><button id="help" title="Anleitung">?</button>
+      </div>
+    </header>
+    <div class="panel" id="forecast">
+      <span id="enemy"></span><span id="weak" style="color: #aff59a"></span>
+      <span id="resist" style="color: #ffb4a3"></span>
+      <span class="gold" id="power"></span><span id="boss"></span
+      ><span class="gold" id="record"></span>
+    </div>
+    <aside id="routeStats" class="panel">
+      Laufweg
+      <div id="distance" class="gold"></div>
+      <div id="growth"></div>
+      <div id="projected" hidden></div>
+    </aside>
+    <button id="seedButton" title="Seed kopieren oder eingeben">
+      Seed eingeben
+      <span id="mapCode"></span>
+    </button>
+    <footer>
+      <div class="row" id="cards"></div>
+      <button id="go" class="green"></button>
+    </footer>
+    <div class="panel" id="tip"></div>
+    <div class="panel" id="inspect"></div>
+    <button id="buildHint" title="Hinweis schließen">
+      <span
+        >Du kannst Türme auch <span class="gold">direkt auf dem Weg</span> bauen
+        und Gegner umleiten.</span
+      >
+      <span aria-hidden="true">×</span>
+    </button>
+    <div class="panel" id="toast"></div>
+    <dialog class="panel"></dialog>
+  </main>
+  <div id="rotate">Für die beste Ansicht ins Querformat drehen</div>
+  <script src="art.js"></script>
+  <script src="profiles.js"></script>
+  <script src="saves.js"></script>
+  <script src="game.js"></script>
+</html>
