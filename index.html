@@ -196,6 +196,56 @@
       align-items: center;
       padding: 6px 8px;
     }
+    #inspect small {
+      display: block;
+      white-space: normal;
+      max-width: 295px;
+      color: #b9daf7;
+      font-size: 12px;
+    }
+    dialog:has(#upgrade) {
+      width: 504px;
+    }
+    #upgrade > .row {
+      justify-content: space-between;
+    }
+    #options {
+      display: flex;
+      gap: 10px;
+    }
+    #options button {
+      flex: 1;
+      align-items: stretch;
+      justify-content: flex-start;
+      flex-direction: column;
+      text-align: left;
+      gap: 7px;
+      margin: 3px 0;
+      padding: 9px 11px;
+    }
+    #options strong {
+      font: 20px Jersey;
+      color: #fff4d8;
+    }
+    #options .row {
+      color: #b4d9fe;
+    }
+    #options .details {
+      flex: 1;
+    }
+    #options .numbers {
+      font-size: 13px;
+      border-top: 1px solid #536e90;
+      padding-top: 6px;
+      color: #c5e0ff;
+    }
+    #options .gold {
+      font-size: 17px;
+    }
+    #options button:disabled {
+      filter: none;
+      opacity: 0.8;
+    }
     #inspect button,
     dialog button {
       padding: 5px 10px;

@@ -163,6 +163,7 @@ function validRun(r) {
       r.stops.includes(i) ||
       board.has(i) ||
       !integer(b.k, 3) ||
+      (b.branch !== undefined && (b.l === 1 || !specialization(b))) ||
       ![1, 2, 3].includes(b.l) ||
       !integer(b.spent) ||
       !Number.isFinite(b.cd)
@@ -176,6 +177,9 @@ function validRun(r) {
     r.mobs.every(
       (m) =>
         integer(m.type, 4) &&
+        (m.deepFreeze === undefined ||
+          (Number.isFinite(m.deepFreeze) &&
+            [0, 0.65, 0.75].includes(m.frostStrength))) &&
         (m.bounty === undefined || integer(m.bounty, 7)) &&
         [
           m.id,
@@ -195,7 +199,10 @@ function validRun(r) {
     ) &&
     r.shots.every(
       (s) =>
-        integer(s.k, 3) && [s.x, s.y, s.u, s.v, s.life].every(Number.isFinite),
+        integer(s.k, 3) &&
+        (s.radius === undefined ||
+          (Number.isFinite(s.radius) && s.radius >= 0 && s.radius <= 3)) &&
+        [s.x, s.y, s.u, s.v, s.life].every(Number.isFinite),
     )
   );
 }

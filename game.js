@@ -144,10 +144,31 @@ const separation = (a, b) => Math.hypot((a.x - b.x) / 34, (a.y - b.y) / 28);
 const frostRadius = 1.2,
   fireRadius = 1.85,
   boltRange = 2.15;
-function attack(x, y, kind, damage, first) {
+function attack(x, y, kind, damage, first, b = { l: 1 }) {
+  const { branch, l } = b;
+  const radius =
+    branch === "blast"
+      ? l === 3
+        ? 2.6
+        : 2.3
+      : branch === "winter"
+        ? l === 3
+          ? 2.3
+          : 1.9
+        : kind === 1
+          ? frostRadius
+          : fireRadius;
   function strike(m, scale = 1) {
-    const hit = hitDamage(damage, kind, m.type) * scale;
-    m.hp -= Math.max(1, Math.round(hit * (m.boost === "Schild" ? 0.5 : 1)));
+    let hit = hitDamage(damage, kind, m.type) * scale;
+    if (branch === "breaker") hit = Math.max(hit, damage * scale);
+    if (branch === "sniper" && m.type === 3) hit *= l === 3 ? 1.35 : 1.2;
+    if (branch === "magma" && priority(m, branch, l)) hit *= 2;
+    m.hp -= Math.max(
+      1,
+      Math.round(
+        hit * (m.boost === "Schild" && branch !== "breaker" ? 0.5 : 1),
+      ),
+    );
     if (m.hp <= 0) money += m.type === 3 ? 30 : (m.bounty ?? 4);
   }
   function shot(from, to) {
@@ -159,12 +180,32 @@ function attack(x, y, kind, damage, first) {
       u,
       v: v - 9,
       k: kind,
+      radius: branch === "magma" || branch === "freeze" ? 0 : radius,
       life: 0.22,
     });
   }
   const origin = { x, y: y - 16 };
   strike(first);
-  if (kind === 0) {
+  if (branch === "sniper" || branch === "magma" || branch === "freeze") {
+    if (branch === "freeze") {
+      first.deepFreeze = Math.max(first.deepFreeze || 0, 2);
+      first.frostStrength = Math.max(
+        first.frostStrength || 0,
+        l === 3 ? 0.75 : 0.65,
+      );
+    }
+    shot(origin, first);
+  } else if (branch === "volley") {
+    shot(origin, first);
+    let remaining = l === 3 ? 3 : 2;
+    const { range } = stats(b);
+    for (const m of mobs) {
+      if (m === first || m.hp <= 0 || separation({ x, y }, m) > range) continue;
+      strike(m);
+      shot(origin, m);
+      if (!--remaining) break;
+    }
+  } else if (kind === 0) {
     // Project in board coordinates. One enemy directly behind the target can be pierced.
     const dx = (first.x - x) / 34,
       dy = (first.y - y) / 28;
@@ -191,9 +232,15 @@ function attack(x, y, kind, damage, first) {
     const visited = new Set([first]);
     let last = first;
     shot(origin, first);
-    for (const scale of [0.85, 0.65, 0.45]) {
+    const jumps =
+      branch === "breaker"
+        ? [l === 3 ? 0.9 : 0.65]
+        : branch === "arc"
+          ? [0.9, 0.8, 0.7, 0.6, 0.5, 0.4].slice(0, l === 3 ? 6 : 5)
+          : [0.85, 0.65, 0.45];
+    for (const scale of jumps) {
       let next = null,
-        nearest = boltRange;
+        nearest = branch === "arc" ? 3 : boltRange;
       for (const m of mobs) {
         if (m.hp <= 0 || visited.has(m)) continue;
         const d = separation(last, m);
@@ -210,15 +257,16 @@ function attack(x, y, kind, damage, first) {
     }
   } else {
     shot(origin, first);
-    if (kind === 1) first.slow = 1.65;
+    const winter = branch === "winter";
+    if (kind === 1) first.slow = Math.max(first.slow, winter ? 1.4 : 1.65);
     for (const m of mobs) {
       if (m === first || m.hp <= 0) continue;
       const d = separation(first, m);
-      if (kind === 1 && d <= frostRadius) {
-        strike(m, 0.3);
-        m.slow = Math.max(m.slow, 0.85);
-      } else if (kind === 2 && d <= fireRadius) {
-        strike(m, d <= 0.8 ? 1 : 0.5);
+      if (kind === 1 && d <= radius) {
+        strike(m, winter ? 0.4 : 0.3);
+        m.slow = Math.max(m.slow, winter ? 1.4 : 0.85);
+      } else if (kind === 2 && d <= radius) {
+        strike(m, d <= 0.8 ? 1 : branch === "blast" ? 0.65 : 0.5);
       }
     }
   }
@@ -430,16 +478,200 @@ function reset({ sameMap = false, code = null, backdrop = false } = {}) {
     showBuildHintOnce();
   }
 }
+// Specializations use the same upgrade prices. Each has a distinct targeting
+// or area rule, with an additional benefit at its final level.
+const branches = [
+  [
+    {
+      id: "sniper",
+      name: "Scharfschütze",
+      role: "Elite & Bosse",
+      power: 2.1,
+      reach: 1.05,
+      period: 1.42,
+      effect: (l) =>
+        "Ein Schuss auf den Gegner mit den meisten Lebenspunkten. Kein Durchschuss. " +
+        (l === 3 ? "+35 %" : "+20 %") +
+        " gegen Bosse.",
+    },
+    {
+      id: "volley",
+      name: "Pfeilhagel",
+      role: "Verteilte Gruppen",
+      power: 0.68,
+      reach: -0.2,
+      period: 1.1,
+      effect: (l) =>
+        "Trifft bis zu " +
+        (l === 3 ? 4 : 3) +
+        " verschiedene Ziele in Reichweite. Die Pfeile müssen nicht in einer Linie liegen.",
+    },
+  ],
+  [
+    {
+      id: "freeze",
+      name: "Tiefkälte",
+      role: "Schnelle Einzelziele",
+      power: 1.24,
+      reach: 0.45,
+      period: 1.15,
+      effect: (l) =>
+        "Bremst ein Ziel für 2 s um " +
+        (l === 3 ? 75 : 65) +
+        " %. Priorisiert Gegner im Sprint. Keine Frostnova.",
+    },
+    {
+      id: "winter",
+      name: "Schneesturm",
+      role: "Gruppen bremsen",
+      power: 0.76,
+      reach: 0,
+      period: 1.15,
+      effect: (l) =>
+        "Bremst alle im Umkreis von " +
+        (l === 3 ? "2,3" : "1,9") +
+        " Feldern für 1,4 s um 45 %. Nebenziele erleiden 40 % Schaden.",
+    },
+  ],
+  [
+    {
+      id: "magma",
+      name: "Magmakern",
+      role: "Verwundete Gegner",
+      power: 1.32,
+      reach: 0.3,
+      period: 0.85,
+      effect: (l) =>
+        "Doppelter Schaden unter " +
+        (l === 3 ? 45 : 35) +
+        " % Leben. Trifft nur ein Ziel und bevorzugt verwundete Gegner.",
+    },
+    {
+      id: "blast",
+      name: "Feuersturm",
+      role: "Dichte Schwärme",
+      power: 0.82,
+      reach: 0,
+      period: 1.08,
+      effect: (l) =>
+        "Explosion über " +
+        (l === 3 ? "2,6" : "2,3") +
+        " Felder Radius. Voller Schaden im Kern, 65 % am Rand.",
+    },
+  ],
+  [
+    {
+      id: "breaker",
+      name: "Schildbrecher",
+      role: "Schilde & Resistenzen",
+      power: 1.4,
+      reach: 0.25,
+      period: 1,
+      effect: (l) =>
+        "Bevorzugt Schilde, ignoriert Schildschutz und Blitzresistenz. Ein Sprung mit " +
+        (l === 3 ? 90 : 65) +
+        " % Schaden.",
+    },
+    {
+      id: "arc",
+      name: "Gewitter",
+      role: "Lücken überbrücken",
+      power: 0.84,
+      reach: -0.15,
+      period: 1.05,
+      effect: (l) =>
+        "Springt bis zu 3 Felder weit. Trifft bis zu " +
+        (l === 3 ? 7 : 6) +
+        " Gegner mit abnehmendem Schaden.",
+    },
+  ],
+];
+function specialization(b) {
+  return b.branch && branches[b.k].find((option) => option.id === b.branch);
+}
 function stats(b) {
-  let [name, cost, damage, range, cd] = kinds[b.k];
+  const [name, cost, damage, range, cd] = kinds[b.k];
+  const option = specialization(b);
   return {
-    name,
-    damage: Math.round(damage * 1.95 ** (b.l - 1)),
-    range: range + 0.22 * (b.l - 1),
-    cd,
+    name: option?.name ?? name,
+    damage: Math.round(damage * 1.95 ** (b.l - 1) * (option?.power ?? 1)),
+    range: range + 0.22 * (b.l - 1) + (option?.reach ?? 0),
+    cd: cd * (option?.period ?? 1),
     price: Math.ceil(cost * b.l * 0.85),
     refund: Math.floor(b.spent * 0.75),
   };
+}
+function priority(m, branch, level) {
+  switch (branch) {
+    case "sniper":
+      return m.hp;
+    case "freeze":
+      return Number(m.boost === "Sprint" || m.charging === true);
+    case "magma":
+      return Number(m.hp < m.max * (level === 3 ? 0.45 : 0.35));
+    case "breaker":
+      return Number(m.boost === "Schild");
+    default:
+      return 0;
+  }
+}
+function targetFor(x, y, b, range) {
+  let first = null,
+    score = -1;
+  for (const m of mobs) {
+    if (m.hp <= 0 || separation({ x, y }, m) > range) continue;
+    const value = priority(m, b.branch, b.l);
+    if (value > score) {
+      first = m;
+      score = value;
+    }
+  }
+  return first;
+}
+function upgradeDialog(b) {
+  const legacy = b.l > 1 && !b.branch;
+  const price = legacy ? 0 : stats(b).price;
+  const level = legacy ? b.l : b.l + 1;
+  const options = b.branch ? [specialization(b)] : branches[b.k];
+  const fmt = (n) => Number(n.toFixed(2)).toLocaleString("de-DE");
+  const values = ({ damage, range, cd }) =>
+    damage + " Schaden · alle " + fmt(cd) + " s · " + fmt(range) + " Felder";
+  modal.oncancel = null;
+  modal.innerHTML = `<section id="upgrade">
+    <div class="row"><h2>${stats(b).name} · Stufe ${b.l}</h2><span class="gold">${money} Gold</span></div>
+    <p>Aktuell · ${values(stats(b))}</p>
+    <p>${legacy ? "Wähle für diesen älteren Turm einmalig kostenlos einen Pfad." : b.branch ? "Letzter Ausbau für diesen Turm." : "Wähle einen Pfad. Er bleibt bis zum Verkauf erhalten."}</p>
+    <div id="options"></div>
+    <button id="cancelUpgrade">Zurück</button></section>`;
+  for (const option of options) {
+    const upgraded = { ...b, l: level, branch: option.id };
+    const btn = document.createElement("button");
+    btn.dataset.branch = option.id;
+    btn.disabled = money < price;
+    btn.innerHTML = `<span class="row"><canvas width="38" height="46"></canvas>
+      <span><strong>${option.name}</strong><br>${option.role}</span></span>
+      <span class="details">${option.effect(level)}</span>
+      <span class="numbers">${values(stats(upgraded))}</span>
+      <span class="gold">${legacy ? "Pfad wählen · kostenlos" : "Stufe " + level + " · " + price + " Gold"}${btn.disabled ? " · " + (price - money) + " fehlen" : ""}</span>`;
+    $("#options").append(btn);
+    const prev = c;
+    c = btn.querySelector("canvas").getContext("2d");
+    tower(19, 41, b.k, level, 0, option.id);
+    c = prev;
+    btn.onclick = () => {
+      if (money < price || running || towers.get(focus) !== b) return;
+      money -= price;
+      b.spent += price;
+      b.branch = option.id;
+      b.l = level;
+      modal.close();
+      saveRun();
+      beep(745, 0.25);
+      update();
+    };
+  }
+  $("#cancelUpgrade").onclick = () => modal.close();
+  modal.showModal();
 }
 let power, triggerStep, spawned;
 function update() {
@@ -481,31 +713,18 @@ function update() {
   let b = towers.get(focus);
   inspect.style.display = b ? "flex" : "none";
   if (!b) return;
-  let { name, damage, price, refund } = stats(b);
-  inspect.innerHTML =
-    "<span>" +
-    name +
-    " · Stufe " +
-    b.l +
-    " · " +
-    damage +
-    " Schaden</span>" +
-    (b.l < 3
-      ? '<button id="up" class="gold">↑ Ausbau ' + price + "</button>"
-      : "MAX") +
-    '<button id="sell">Verkaufen +' +
-    refund +
-    '</button><button id="close">×</button>';
-  if (b.l < 3)
-    $("#up").onclick = () => {
-      if (price > money) return toast("Zu wenig Gold");
-      money -= price;
-      b.spent += price;
-      b.l++;
-      saveRun();
-      beep(745, 0.25);
-      update();
-    };
+  const { name, damage, price, refund } = stats(b);
+  const option = specialization(b);
+  const action = !option ? "Pfad wählen" : b.l < 3 ? "Ausbau " + price : "";
+  inspect.innerHTML = `<span>${name} · Stufe ${b.l} · ${damage} Schaden</span>
+    ${action ? '<button id="up" class="gold">' + action + "</button>" : "MAX"}
+    <button id="sell">Verkaufen +${refund}</button><button id="close">×</button>`;
+  if (option) {
+    const detail = document.createElement("small");
+    detail.textContent = option.effect(b.l);
+    inspect.firstElementChild.append(detail);
+  }
+  if (action) $("#up").onclick = () => upgradeDialog(b);
   $("#sell").onclick = () => {
     money += refund;
     towers.delete(focus);
@@ -681,7 +900,7 @@ $("#help").onclick = () =>
   dialog(
     "Die Frostwacht",
     `<p>Verteidige die Burg 15 Wellen lang, danach kannst du endlos weiterspielen. Ein Durchbruch kostet ein Herz, ein Boss fünf. Der Rekord zählt abgeschlossene Wellen.</p>
-    <p>Baue auch auf dem Weg (1–4). Gegner müssen die Fahnen der Reihe nach erreichen. Zwischen Wellen kannst du Türme ausbauen oder für 75 % verkaufen.</p>
+    <p>Baue auch auf dem Weg (1–4). Gegner müssen die Fahnen der Reihe nach erreichen. Klicke einen Turm an, um einen von zwei festen Ausbaupfaden zu wählen oder ihn für 75 % zu verkaufen.</p>
     <p>Grün zeigt Schwächen, Rot Resistenzen. Eisresistente werden nur um 15 % gebremst. Jede fünfte Welle bringt einen Eisriesen.</p>
     <p>Ab Welle 6 erhält jeder dritte normale Gegner an der markierten Fahne für 3 Sekunden Sprint (+60 % Tempo) oder einen Schild (halber Schaden).</p>
     <p>Schwärme kommen dicht gedrängt, Elitegegner einzeln mit mehr Leben. Windläufer sprinten in Schüben. Panzerorks stürmen unter 35 % Leben los.</p>
@@ -834,7 +1053,10 @@ function tick(dt) {
   if (!running) return;
   if (left && (delay -= dt) <= 0) spawn();
   for (let m of mobs) {
-    const slow = enemies[m.type].resist === 1 ? 0.15 : 0.45;
+    m.slow -= dt;
+    if (m.deepFreeze > 0 && (m.deepFreeze -= dt) <= 0) m.frostStrength = 0;
+    const chill = m.deepFreeze > 0 ? m.frostStrength : m.slow > 0 ? 0.45 : 0;
+    const slow = enemies[m.type].resist === 1 ? Math.min(0.15, chill) : chill;
     if (m.boost && (m.remaining -= dt) <= 0) m.boost = null;
     // Wind runners alternate a dash and a glide. Armoured orcs charge at low health.
     const pace =
@@ -847,11 +1069,7 @@ function tick(dt) {
           : 1;
     m.charging = pace > 1;
     m.progress +=
-      dt *
-      pace *
-      m.speed *
-      ((m.slow -= dt) > 0 ? 1 - slow : 1) *
-      (m.boost === "Sprint" ? 1.6 : 1);
+      dt * pace * m.speed * (1 - slow) * (m.boost === "Sprint" ? 1.6 : 1);
     if (m.pending && m.progress >= triggerStep) {
       m.boost = m.pending;
       m.pending = null;
@@ -874,13 +1092,11 @@ function tick(dt) {
     if ((b.cd -= dt) > 0) continue;
     let [x, y] = xy(i),
       { damage, range, cd } = stats(b);
-    const first = mobs.find(
-      (m) => m.hp > 0 && separation({ x, y }, m) <= range,
-    );
+    const first = targetFor(x, y, b, range);
     if (!first) continue;
     b.cd = cd;
     beep([620, 910, 155, 400][b.k], 0.07, "triangle");
-    attack(x, y, b.k, damage, first);
+    attack(x, y, b.k, damage, first, b);
   }
   if (mobs.some((m) => m.hp <= 0)) {
     mobs = mobs.filter((m) => m.hp > 0);
@@ -940,7 +1156,7 @@ function draw() {
     let [x, y] = xy(hover);
     r(x - 16, y - 13, 33, 27, "#ffffff77");
   }
-  for (let [i, b] of towers) tower(...xy(i), b.k, b.l, time);
+  for (let [i, b] of towers) tower(...xy(i), b.k, b.l, time, b.branch);
   for (let i = 1; i < stops.length - 1; i++) waypoint(...xy(stops[i]), i);
   if (power) {
     const [x, y] = xy(stops[power.flag]);
@@ -964,9 +1180,10 @@ function draw() {
       r(x, y, 2, 2, s.k ? colors[s.k] : "#864f26");
       if (s.k === 3) r(x, y, 1, 1, white);
     }
-    if ((s.k === 1 || s.k === 2) && f > 0.6) {
+    if ((s.k === 1 || s.k === 2) && s.radius !== 0 && f > 0.6) {
       const radius =
-        (s.k === 1 ? frostRadius : fireRadius) * (1 - s.life / 0.15);
+        (s.radius ?? (s.k === 1 ? frostRadius : fireRadius)) *
+        (1 - s.life / 0.15);
       const center = s.v + 7;
       glow(s.u, center, 30 * radius, colors[s.k] + "aa");
       c.beginPath();

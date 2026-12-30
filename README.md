@@ -15,6 +15,17 @@ Die Vorschau nennt Formation, Anzahl und Gegnertyp. Der Eisriese wird in Bosswel
 | Feuer | Verursacht bis 0,8 Felder vollen Schaden, bis 1,85 Felder halben Schaden. |
 | Blitz | Springt bis zu dreimal auf den jeweils nächsten ungetroffenen Gegner in 2,15 Feldern Entfernung. Die Treffer verursachen 100 %, 85 %, 65 % und 45 % Schaden. |
 
+## Ausbaupfade
+
+Klicke zwischen zwei Wellen auf einen Turm und dann auf **Pfad wählen**. Beide Richtungen kosten gleich viel. Die Wahl gilt für diesen Turm bis zum Verkauf. Stufe 3 verstärkt den gewählten Pfad. Türme auf Stufe 2 oder 3 aus älteren Spielständen dürfen einmal kostenlos eine Richtung wählen.
+
+| Turm | Schwerpunkt Einzelziele | Schwerpunkt Gruppen |
+| --- | --- | --- |
+| Bogen | Scharfschütze bevorzugt Gegner mit vielen Lebenspunkten und erhält Bonusschaden gegen Bosse. | Pfeilhagel trifft drei bis vier unabhängige Ziele. |
+| Eis | Tiefkälte bremst ein Ziel besonders stark und bevorzugt sprintende Gegner. | Schneesturm bremst größere Gruppen. |
+| Feuer | Magmakern verursacht doppelten Schaden gegen verwundete Gegner. | Feuersturm vergrößert den Radius und erhöht den Schadensanteil am Rand. |
+| Blitz | Schildbrecher ignoriert Schilde und Blitzresistenz und trifft bis zu zwei Ziele. | Gewitter springt bis zu drei Felder weit und trifft bis zu sieben Gegner. |
+
 ## Entwicklung
 
 Nach dem Build öffnest du `Frostwacht.html` für die Einzeldatei ohne Server. Zum Entwickeln dient `index.html`. Mit `node bundle.mjs` entstehen die Einzeldatei und die installierbare Webversion in `dist/`. Es werden keine npm-Pakete benötigt.

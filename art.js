@@ -383,7 +383,7 @@ function portal(t) {
   }
 }
 const colors = ["#92eb66", "#44deff", "#ff752c", "#d787ff"];
-function tower(x, y, k, l = 1, t = 0) {
+function tower(x, y, k, l = 1, t = 0, branch) {
   oval(x, y, 14, 5, "#5781a6");
   stone(x, y, 10, 5);
   stone(x, y - 4, 8, 15);
@@ -423,6 +423,31 @@ function tower(x, y, k, l = 1, t = 0) {
           r(x + d * 9, b - 3, 2, 3, "#f3bbff");
         }
     }
+  }
+  if (branch) {
+    const single = ["sniper", "freeze", "magma", "breaker"].includes(branch);
+    const accent = single ? gold : "#a4fff8";
+    if (single) {
+      for (const d of [-1, 1]) {
+        r(x + d * 10 - 1, y - 31, 3, 13, ink);
+        r(x + d * 10, y - 33, 1, 13, accent);
+        r(x + d * 10 - 1, y - 31, 3, 3, accent);
+      }
+    } else {
+      for (const d of [-1, 1]) {
+        oval(x + d * 11, y - 26, 4, 4, ink);
+        oval(x + d * 11, y - 26, 3, 3, colors[k]);
+        r(x + d * 11 - 1, y - 28, 2, 2, white);
+      }
+    }
+    sprite(
+      single
+        ? ["..a..", ".aaa.", "aaaaa", "..a..", "..a.."]
+        : ["a.a.a", "a.a.a", ".aaa.", "..a..", "..a.."],
+      { a: accent },
+      x - 2,
+      y - 14,
+    );
   }
   for (let i = 0; i < l; i++) r(x + i * 4 - l * 2 + 1, y - 3, 3, 2, gold);
 }
@@ -767,7 +792,7 @@ function monster(m, t) {
   }
 
   if (m.pending || m.boost) powerIcon(0, barY - 6, m.pending || m.boost);
-  if (m.slow > 0) oval(0, 0, width, 1, "#37cdff");
+  if (m.slow > 0 || m.deepFreeze > 0) oval(0, 0, width, 1, "#37cdff");
   const w = boss ? 17 : 8;
   r(-w, barY, 2 * w, boss ? 4 : 2, ink);
   r(-w, barY, Math.ceil((2 * w * m.hp) / m.max), boss ? 2 : 1, "#84f95c");
