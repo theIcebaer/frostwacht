@@ -722,15 +722,40 @@ function emberSpirit(phase, color) {
 }
 
 const drawEnemy = [forestImp, windRunner, armoredOrc, iceGiant, emberSpirit];
+// Offset tightly packed squads only for rendering. Targeting stays on the route.
+function spritePosition(m) {
+  const offset = m.stagger ? (m.id % 2 ? 4 : -4) : 0;
+  return [m.x + offset, m.y + offset];
+}
 function monster(m, t) {
   const boss = m.type === 3;
   const phase = t * [8, 17, 5, 3.8, 7][m.type] + m.id;
   const width = [8, 7, 10, 17, 6][m.type];
   const barY = [-23, -25, -23, -45, -29][m.type];
   c.save();
-  c.translate(Math.round(m.x), Math.round(m.y));
+  const [x, y] = spritePosition(m);
+  c.translate(Math.round(x), Math.round(y));
   oval(0, 0, width, boss ? 5 : 3, "#50648099");
   if (m.boost === "Sprint") glow(0, -7, 16, "#ffbf35e0");
+  if (m.charging) {
+    const i = Math.floor(m.progress);
+    const [a, b] = xy(path[i]),
+      [u, v] = xy(path[i + 1]);
+    const dx = Math.sign(u - a),
+      dy = Math.sign(v - b);
+    for (let j = -1; j <= 1; j++) {
+      const len = 9 + Math.round(Math.sin(t * 22 + j) * 3);
+      for (let d = 5; d < len + 5; d++) {
+        r(
+          -dx * d + dy * j * 4,
+          -8 - dy * d + dx * j * 4,
+          2,
+          1,
+          m.type === 2 ? "#ff592f" : "#ff8dac",
+        );
+      }
+    }
+  }
   drawEnemy[m.type](phase, enemies[m.type].color);
   if (m.boost === "Schild") {
     c.beginPath();

@@ -4,6 +4,17 @@
 
 Baue Türme direkt auf dem Weg, leite Gegner über vier Fahnen und verteidige die Burg in 15 Wellen. Im Endlosmodus geht es danach weiter. Über einen Seed kannst du dieselbe Karte erneut spielen. Spielstände bleiben in deinem Browser.
 
+## Wellen und Turmwahl
+
+Die Vorschau nennt Formation, Anzahl und Gegnertyp. Der Eisriese wird in Bosswellen separat angekündigt. Schwärme rücken dicht vor, Paare und Vierertrupps lassen zwischen den Gruppen Lücken. Elitegegner haben mehr Leben und erscheinen einzeln. Windläufer wechseln zwischen Sprint und Gleitflug. Panzerorks beschleunigen unter 35 % Leben.
+
+| Turm | Trefferwirkung |
+| --- | --- |
+| Bogen | Durchschlägt das erste Ziel und trifft einen weiteren Gegner dahinter für 65 % Schaden. |
+| Eis | Bremst das Hauptziel für 1,65 Sekunden. Im Umkreis von 1,2 Feldern erleiden weitere Gegner 30 % Schaden und werden 0,85 Sekunden gebremst. |
+| Feuer | Verursacht bis 0,8 Felder vollen Schaden, bis 1,85 Felder halben Schaden. |
+| Blitz | Springt bis zu dreimal auf den jeweils nächsten ungetroffenen Gegner in 2,15 Feldern Entfernung. Die Treffer verursachen 100 %, 85 %, 65 % und 45 % Schaden. |
+
 ## Entwicklung
 
 Nach dem Build öffnest du `Frostwacht.html` für die Einzeldatei ohne Server. Zum Entwickeln dient `index.html`. Mit `node bundle.mjs` entstehen die Einzeldatei und die installierbare Webversion in `dist/`. Es werden keine npm-Pakete benötigt.

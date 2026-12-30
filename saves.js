@@ -35,6 +35,7 @@ function saveRun() {
   if (!activeSlot) return;
   const data = JSON.stringify({
     saved: Date.now(),
+    legacyWave,
     mapSeed,
     stops,
     startDistance,
@@ -60,6 +61,7 @@ function saveRun() {
 function resumeRun(key) {
   const run = structuredClone(sessions.get(key));
   activeSlot = key;
+  legacyWave = run.running && (run.legacyWave ?? true);
   ({
     mapSeed,
     stops,

@@ -152,7 +152,7 @@ function validRun(r) {
     !Array.isArray(r.towers) ||
     r.towers.length > 129 ||
     !Array.isArray(r.mobs) ||
-    r.mobs.length > 40 ||
+    r.mobs.length > 70 ||
     !Array.isArray(r.shots)
   )
     return false;
@@ -176,6 +176,7 @@ function validRun(r) {
     r.mobs.every(
       (m) =>
         integer(m.type, 4) &&
+        (m.bounty === undefined || integer(m.bounty, 7)) &&
         [
           m.id,
           m.x,

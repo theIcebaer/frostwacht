@@ -2,10 +2,31 @@ const xy = (i) => [122 + (i % 15) * 34, 102 + Math.floor(i / 15) * 28];
 let stops = [],
   startDistance;
 const kinds = [
-  ["Bogenturm", 50, 10, 2.95, 0.49, "Schnelle Pfeile"],
-  ["Eisturm", 75, 18, 2.7, 0.8, "Verlangsamt um bis zu 45 %"],
-  ["Feuerturm", 100, 32, 2.45, 1.42, "Flächenschaden"],
-  ["Blitzturm", 125, 24, 3.15, 0.98, "Trifft bis zu 3 Gegner"],
+  [
+    "Bogenturm",
+    50,
+    10,
+    2.95,
+    0.49,
+    "Durchschuss · zweites Ziel in gerader Linie 65 %",
+  ],
+  [
+    "Eisturm",
+    75,
+    18,
+    2.7,
+    0.8,
+    "Frostnova · 30 % Umgebungsschaden und Gruppenbremse",
+  ],
+  ["Feuerturm", 100, 37, 2.45, 1.42, "Explosion · 100 % im Kern, 50 % am Rand"],
+  [
+    "Blitzturm",
+    125,
+    26,
+    3.15,
+    0.98,
+    "Kettenblitz · 4 Ziele mit 100 / 85 / 65 / 45 %",
+  ],
 ];
 const attacks = ["Pfeile", "Eis", "Feuer", "Blitz"];
 const enemies = [
@@ -57,6 +78,152 @@ const enemies = [
 ];
 const waveType = (n) => [0, 2, 1, 4][(n - 1) % 4];
 const bossWave = (n) => n % 5 === 0;
+// Alternate the rhythm independently of the four species and five-wave bosses.
+// Count and bounty balance each other so swarms don't inflate the economy.
+const formations = [
+  { name: "Kolonne", size: 1, hp: 1, bounty: 4, group: 1, gap: 1, pause: 1 },
+  {
+    name: "Schwarm",
+    size: 1.75,
+    hp: 0.68,
+    bounty: 2,
+    group: 8,
+    gap: 0.43,
+    pause: 1.12,
+  },
+  {
+    name: "Vierertrupps",
+    size: 1.24,
+    hp: 0.89,
+    bounty: 3,
+    group: 4,
+    gap: 0.46,
+    pause: 2.05,
+  },
+  {
+    name: "Elite",
+    size: 0.55,
+    hp: 1.83,
+    bounty: 7,
+    group: 1,
+    gap: 2,
+    pause: 2,
+  },
+  {
+    name: "Paare",
+    size: 1,
+    hp: 1.08,
+    bounty: 4,
+    group: 2,
+    gap: 0.38,
+    pause: 1.57,
+  },
+];
+function wavePlan(n) {
+  const pattern = (n - 1 + Math.floor((n - 1) / 5)) % formations.length;
+  const formation = formations[pattern];
+  const base = Math.min(40, n + 8);
+  const count = Math.round(base * formation.size);
+  const interval = Math.max(0.39, 0.81 - 0.017 * n);
+  return { ...formation, count, interval };
+}
+let legacyWave = false;
+function activePlan() {
+  // Pre-update saves retain their old spawn count and pacing until the next wave.
+  const plan = wavePlan(wave);
+  if (legacyWave || spawned + left !== plan.count)
+    return {
+      ...formations[0],
+      count: spawned + left,
+      interval: Math.max(0.35, 0.81 - wave * 0.017),
+    };
+  return plan;
+}
+
+const separation = (a, b) => Math.hypot((a.x - b.x) / 34, (a.y - b.y) / 28);
+const frostRadius = 1.2,
+  fireRadius = 1.85,
+  boltRange = 2.15;
+function attack(x, y, kind, damage, first) {
+  function strike(m, scale = 1) {
+    const hit = hitDamage(damage, kind, m.type) * scale;
+    m.hp -= Math.max(1, Math.round(hit * (m.boost === "Schild" ? 0.5 : 1)));
+    if (m.hp <= 0) money += m.type === 3 ? 30 : (m.bounty ?? 4);
+  }
+  function shot(from, to) {
+    const [x, y] = spritePosition(from);
+    const [u, v] = spritePosition(to);
+    shots.push({
+      x,
+      y: y - 9,
+      u,
+      v: v - 9,
+      k: kind,
+      life: 0.22,
+    });
+  }
+  const origin = { x, y: y - 16 };
+  strike(first);
+  if (kind === 0) {
+    // Project in board coordinates. One enemy directly behind the target can be pierced.
+    const dx = (first.x - x) / 34,
+      dy = (first.y - y) / 28;
+    const length = Math.hypot(dx, dy);
+    let next = null,
+      nearest = 2.5;
+    for (const m of mobs) {
+      if (m === first || m.hp <= 0) continue;
+      const a = (m.x - first.x) / 34,
+        b = (m.y - first.y) / 28;
+      const along = (a * dx + b * dy) / length;
+      if (
+        along > 0 &&
+        along < nearest &&
+        Math.abs(a * dy - b * dx) < 0.28 * length
+      ) {
+        next = m;
+        nearest = along;
+      }
+    }
+    if (next) strike(next, 0.65);
+    shot(origin, next || first);
+  } else if (kind === 3) {
+    const visited = new Set([first]);
+    let last = first;
+    shot(origin, first);
+    for (const scale of [0.85, 0.65, 0.45]) {
+      let next = null,
+        nearest = boltRange;
+      for (const m of mobs) {
+        if (m.hp <= 0 || visited.has(m)) continue;
+        const d = separation(last, m);
+        if (d <= nearest) {
+          nearest = d;
+          next = m;
+        }
+      }
+      if (!next) break;
+      shot(last, next);
+      strike(next, scale);
+      visited.add(next);
+      last = next;
+    }
+  } else {
+    shot(origin, first);
+    if (kind === 1) first.slow = 1.65;
+    for (const m of mobs) {
+      if (m === first || m.hp <= 0) continue;
+      const d = separation(first, m);
+      if (kind === 1 && d <= frostRadius) {
+        strike(m, 0.3);
+        m.slow = Math.max(m.slow, 0.85);
+      } else if (kind === 2 && d <= fireRadius) {
+        strike(m, d <= 0.8 ? 1 : 0.5);
+      }
+    }
+  }
+}
+
 const recordKey = "frostwacht.bestWave";
 let endless = false,
   best = 0;
@@ -293,7 +460,10 @@ function update() {
     ? "Fahne " + power.flag + " · " + power.name
     : "";
   $("#wave").textContent = endless ? "Endlos · " + n : "Welle " + n + " / 15";
-  $("#enemy").textContent = foe.name + " · " + foe.pace;
+  const plan = running ? activePlan() : wavePlan(n);
+  $("#enemy").textContent =
+    plan.count - Number(bossWave(n)) + "× " + foe.name + " · " + foe.pace;
+  $("#formation").textContent = plan.name;
   $("#boss").hidden = !bossWave(n);
   $("#boss").textContent = "Eisriese · +60 % Feuer · −55 % Eis";
   $("#weak").textContent = "+60 % " + attacks[foe.weak];
@@ -514,6 +684,7 @@ $("#help").onclick = () =>
     <p>Baue auch auf dem Weg (1–4). Gegner müssen die Fahnen der Reihe nach erreichen. Zwischen Wellen kannst du Türme ausbauen oder für 75 % verkaufen.</p>
     <p>Grün zeigt Schwächen, Rot Resistenzen. Eisresistente werden nur um 15 % gebremst. Jede fünfte Welle bringt einen Eisriesen.</p>
     <p>Ab Welle 6 erhält jeder dritte normale Gegner an der markierten Fahne für 3 Sekunden Sprint (+60 % Tempo) oder einen Schild (halber Schaden).</p>
+    <p>Schwärme kommen dicht gedrängt, Elitegegner einzeln mit mehr Leben. Windläufer sprinten in Schüben. Panzerorks stürmen unter 35 % Leben los.</p>
     Leertaste startet · P pausiert · Esc beendet den Bau`,
   );
 $("#pause").onclick = () => {
@@ -605,10 +776,12 @@ go.onclick = () => {
   buildHint.style.display = "none";
   running = true;
   wave++;
-  left = Math.min(40, 8 + wave);
+  legacyWave = false;
+  left = wavePlan(wave).count;
+  spawned = 0;
   delay = 0;
   choose(-1);
-  spawned = triggerStep = 0;
+  triggerStep = 0;
   // A detour can cross a later flag early. Count only ordered visits.
   if (power)
     for (let i = 1; i <= power.flag; i++)
@@ -618,13 +791,15 @@ go.onclick = () => {
   if (bossWave(wave)) toast("Bosswelle · Der Eisriese kommt!");
 };
 function spawn() {
+  const plan = activePlan();
   const type = left === 1 && bossWave(wave) ? 3 : waveType(wave);
   const foe = enemies[type];
   const hp = Math.round(
     (35 + wave * 8) *
       1.108 ** (Math.min(wave, 15) - 1) *
       1.065 ** Math.max(0, wave - 15) *
-      foe.hp,
+      foe.hp *
+      (type === 3 ? 1 : plan.hp),
   );
   spawned++;
   mobs.push({
@@ -632,6 +807,8 @@ function spawn() {
     type,
     hp,
     max: hp,
+    bounty: plan.bounty,
+    stagger: type !== 3 && plan.group > 1,
     x: 122,
     y: 214,
     progress: 0,
@@ -642,7 +819,13 @@ function spawn() {
     speed: foe.speed + Math.min(1, wave * 0.035),
   });
   left--;
-  delay = Math.max(0.35, 0.81 - wave * 0.017);
+  const beforeBoss = left === 1 && bossWave(wave);
+  delay += beforeBoss
+    ? 1.35
+    : Math.max(
+        0.19,
+        plan.interval * (spawned % plan.group === 0 ? plan.pause : plan.gap),
+      );
   update();
 }
 function tick(dt) {
@@ -653,8 +836,19 @@ function tick(dt) {
   for (let m of mobs) {
     const slow = enemies[m.type].resist === 1 ? 0.15 : 0.45;
     if (m.boost && (m.remaining -= dt) <= 0) m.boost = null;
+    // Wind runners alternate a dash and a glide. Armoured orcs charge at low health.
+    const pace =
+      m.type === 1
+        ? m.progress % 4 < 1.6
+          ? 1.4
+          : 0.84
+        : m.type === 2 && m.hp < m.max * 0.35
+          ? 1.35
+          : 1;
+    m.charging = pace > 1;
     m.progress +=
       dt *
+      pace *
       m.speed *
       ((m.slow -= dt) > 0 ? 1 - slow : 1) *
       (m.boost === "Sprint" ? 1.6 : 1);
@@ -680,24 +874,13 @@ function tick(dt) {
     if ((b.cd -= dt) > 0) continue;
     let [x, y] = xy(i),
       { damage, range, cd } = stats(b);
-    let targets = mobs.filter(
-      (m) => m.hp > 0 && Math.hypot((m.x - x) / 34, (m.y - y) / 28) <= range,
+    const first = mobs.find(
+      (m) => m.hp > 0 && separation({ x, y }, m) <= range,
     );
-    if (!targets.length) continue;
-    let first = targets[0];
-    if (b.k === 2)
-      targets = mobs.filter(
-        (m) => m.hp > 0 && Math.hypot(m.x - first.x, m.y - first.y) < 42,
-      );
-    else targets = targets.slice(0, b.k === 3 ? 3 : 1);
+    if (!first) continue;
     b.cd = cd;
     beep([620, 910, 155, 400][b.k], 0.07, "triangle");
-    for (let m of targets) {
-      m.hp -= hitDamage(damage, b.k, m.type) * (m.boost === "Schild" ? 0.5 : 1);
-      if (b.k === 1) m.slow = 1.65;
-      shots.push({ x, y: y - 25, u: m.x, v: m.y - 8, k: b.k, life: 0.17 });
-      if (m.hp <= 0) money += m.type === 3 ? 30 : 4;
-    }
+    attack(x, y, b.k, damage, first);
   }
   if (mobs.some((m) => m.hp <= 0)) {
     mobs = mobs.filter((m) => m.hp > 0);
@@ -763,23 +946,44 @@ function draw() {
     const [x, y] = xy(stops[power.flag]);
     powerIcon(x - 7, y - 15, power.name);
   }
-  for (let m of mobs) monster(m, time);
+  for (const m of [...mobs].sort(
+    (a, b) => spritePosition(a)[1] - spritePosition(b)[1],
+  ))
+    monster(m, time);
   for (let s of shots) {
-    let f = 1 - s.life / 0.17;
-    c.globalAlpha = Math.min(1, s.life * 12);
+    const f = Math.min(1, (1 - s.life / 0.22) * 1.8);
+    c.globalAlpha = Math.min(1, s.life * 11);
     for (
-      let j = s.k === 3 ? 0 : Math.max(0, f - 0.25);
+      let j = s.k === 3 ? 0 : Math.max(0, f - 0.28);
       j < (s.k === 3 ? 1 : f);
       j += 0.008
-    )
-      r(
-        s.x + (s.u - s.x) * j + (s.k === 3 ? Math.sin(j * 40) * 3 : 0),
-        s.y + (s.v - s.y) * j,
-        2,
-        2,
-        s.k ? colors[s.k] : "#864f26",
-      );
-    if (f > 0.7) glow(s.u, s.v, s.k === 2 ? 39 : 12, colors[s.k] + "ca");
+    ) {
+      const zig = s.k === 3 ? Math.sin(j * Math.PI * 7) * 2 : 0;
+      const x = s.x + (s.u - s.x) * j + zig,
+        y = s.y + (s.v - s.y) * j - zig;
+      r(x, y, 2, 2, s.k ? colors[s.k] : "#864f26");
+      if (s.k === 3) r(x, y, 1, 1, white);
+    }
+    if ((s.k === 1 || s.k === 2) && f > 0.6) {
+      const radius =
+        (s.k === 1 ? frostRadius : fireRadius) * (1 - s.life / 0.15);
+      const center = s.v + 7;
+      glow(s.u, center, 30 * radius, colors[s.k] + "aa");
+      c.beginPath();
+      c.ellipse(s.u, center, 34 * radius, 28 * radius, 0, 0, Math.PI * 2);
+      c.strokeStyle = s.k === 1 ? "#208fdf" : "#ef6120";
+      c.stroke();
+      for (let i = 0; i < 14; i++) {
+        const a = (i * Math.PI) / 7;
+        r(
+          s.u + Math.cos(a) * 34 * radius,
+          center + Math.sin(a) * 28 * radius,
+          2,
+          2,
+          s.k === 1 ? white : gold,
+        );
+      }
+    }
     c.globalAlpha = 1;
   }
   for (let i = 1; i < 200; i++) {
